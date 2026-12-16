@@ -75,7 +75,20 @@ def send_telegram(message: str) -> None:
     response.raise_for_status()
 
 
+def send_test_messages() -> int:
+    """Send one sample of each alert so the message format can be checked in Telegram."""
+    sample_name = "McDonald's Raisio (Haunistentie)"
+    items = "\n".join(f"• {item}" for item in ITEM_NAMES)
+    send_telegram(f"🍔 [TEST] Home Alone є в наявності!\n📍 {sample_name}\nМожна їхати забирати.")
+    send_telegram(f"❌ [TEST] Меню немає в наявності\n📍 {sample_name}\n\nПозиції Home Alone:\n{items}")
+    print("Test messages sent.")
+    return 0
+
+
 def main() -> int:
+    if os.environ.get("SEND_TEST") == "1":
+        return send_test_messages()
+
     state = load_state()
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     errors = 0
