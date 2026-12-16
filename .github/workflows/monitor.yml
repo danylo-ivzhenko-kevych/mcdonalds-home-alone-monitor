@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   monitor:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.50 does not support the Ubuntu 26.04 image behind ubuntu-latest.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
