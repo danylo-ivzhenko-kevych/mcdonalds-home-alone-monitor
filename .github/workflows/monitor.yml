@@ -37,6 +37,7 @@ jobs:
         run: python monitor.py
 
       - name: Commit state
+        if: always()  # save diagnostics even when the monitor step failed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

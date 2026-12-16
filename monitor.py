@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -44,9 +45,28 @@ def save_state(state: dict) -> None:
 
 
 def fetch_page_text(page, url: str) -> str:
-    page.goto(url, wait_until="domcontentloaded", timeout=60_000)
-    page.wait_for_timeout(5_000)  # Wolt renders the menu with JavaScript
-    return page.inner_text("body")
+    """Load the page and return its visible text. Retries once on failure."""
+    for attempt in (1, 2):
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+            page.wait_for_timeout(5_000)  # Wolt renders the menu with JavaScript
+            return page.inner_text("body")
+        except Exception as exc:
+            if attempt == 2:
+                raise
+            print(f"fetch attempt {attempt} failed for {url}: {exc}", file=sys.stderr)
+            time.sleep(10)
+    raise RuntimeError("unreachable")
+
+
+def page_diagnostics(text: str) -> dict:
+    """Small summary of what the scraper saw, stored in state.json for debugging."""
+    lowered = text.lower()
+    return {
+        "chars": len(text),
+        "home_alone_mentions": lowered.count(ITEM_KEYWORD),
+        "price_signs": text.count("€"),  # > 0 means the menu rendered
+    }
 
 
 def item_available(text: str) -> bool:
@@ -68,11 +88,23 @@ def item_available(text: str) -> bool:
 
 
 def send_telegram(message: str) -> None:
+    """Send a message, retrying on network errors and Telegram 5xx responses."""
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         raise RuntimeError("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set")
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-    response = requests.post(url, data={"chat_id": TELEGRAM_CHAT_ID, "text": message}, timeout=30)
-    response.raise_for_status()
+    for attempt in (1, 2, 3):
+        try:
+            response = requests.post(url, data={"chat_id": TELEGRAM_CHAT_ID, "text": message}, timeout=30)
+            if response.status_code < 500:
+                response.raise_for_status()  # 4xx: bad token/chat id, retrying will not help
+                print(f"telegram sent: {message.splitlines()[0]}")
+                return
+            print(f"telegram attempt {attempt} HTTP {response.status_code}", file=sys.stderr)
+        except requests.RequestException as exc:
+            print(f"telegram attempt {attempt} error: {exc}", file=sys.stderr)
+        if attempt < 3:
+            time.sleep(5 * attempt)
+    raise RuntimeError("Telegram send failed after 3 attempts")
 
 
 def send_test_messages() -> int:
@@ -92,6 +124,7 @@ def main() -> int:
     state = load_state()
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     errors = 0
+    print(f"run at {now}")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -101,12 +134,14 @@ def main() -> int:
                 try:
                     text = fetch_page_text(page, url)
                     available = item_available(text)
+                    diagnostics = page_diagnostics(text)
                 except Exception as exc:  # keep going if one restaurant fails
                     errors += 1
                     print(f"[{name}] error: {exc}", file=sys.stderr)
                     continue
 
                 previous = state.get(name, {}).get("available")
+                print(f"[{name}] {diagnostics}")
                 if available:
                     # Sent on every run while the item is in stock (every 15 min).
                     send_telegram(f"🍔 Home Alone є в наявності!\n📍 {name}\nМожна їхати забирати.")
@@ -114,7 +149,7 @@ def main() -> int:
                     # Sent once, when the item goes out of stock.
                     items = "\n".join(f"• {item}" for item in ITEM_NAMES)
                     send_telegram(f"❌ Меню немає в наявності\n📍 {name}\n\nПозиції Home Alone:\n{items}")
-                state[name] = {"available": available, "checked_at": now}
+                state[name] = {"available": available, "checked_at": now, "diagnostics": diagnostics}
                 print(f"[{name}] available={available} previous={previous}")
         finally:
             browser.close()
