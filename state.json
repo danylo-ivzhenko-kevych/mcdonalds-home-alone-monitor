@@ -1,20 +1,20 @@
 {
   "McDonald's Raisio (Haunistentie)": {
     "available": false,
-    "checked_at": "2027-01-01T20:40:37+00:00",
+    "checked_at": "2027-01-02T01:42:29+00:00",
     "diagnostics": {
-      "chars": 2341,
+      "chars": 3912,
       "home_alone_mentions": 0,
-      "price_signs": 7
+      "price_signs": 55
     }
   },
   "McDonald's Turku Aninkaistenkatu (Sata)": {
     "available": false,
-    "checked_at": "2027-01-01T20:40:37+00:00",
+    "checked_at": "2027-01-02T01:42:29+00:00",
     "diagnostics": {
-      "chars": 2128,
+      "chars": 23984,
       "home_alone_mentions": 0,
-      "price_signs": 8
+      "price_signs": 181
     }
   }
 }
